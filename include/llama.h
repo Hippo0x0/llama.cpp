@@ -1165,12 +1165,56 @@ extern "C" {
     /// @param length The size of the allocated buffer
     /// @return The total number of bytes of the formatted prompt. If is it larger than the size of buffer, you may need to re-alloc it and then re-apply the template.
     LLAMA_API int32_t llama_chat_apply_template(
-                            const char * tmpl,
+                          const char * tmpl,
        const struct llama_chat_message * chat,
-                                size_t   n_msg,
-                                  bool   add_ass,
-                                  char * buf,
-                               int32_t   length);
+                              size_t   n_msg,
+                                bool   add_ass,
+                                char * buf,
+                             int32_t   length);
+
+    /// Apply the model's Jinja chat template to a list of chat messages.
+    ///
+    /// This uses llama.cpp's common chat template path, including specialized
+    /// handlers for models whose templates are not supported by the legacy
+    /// llama_chat_apply_template() API.
+    ///
+    /// Returns the total number of bytes of the formatted prompt, excluding the
+    /// null terminator. Returns a negative value on error.
+    LLAMA_API int32_t llama_chat_apply_template_jinja(
+            const struct llama_model * model,
+       const struct llama_chat_message * chat,
+                              size_t   n_msg,
+                                bool   add_ass,
+                                char * buf,
+                             int32_t   length);
+
+    /// Apply the model's Jinja chat template using OpenAI-compatible JSON.
+    ///
+    /// Unlike llama_chat_apply_template_jinja(), this preserves structured
+    /// tool definitions, assistant tool calls, and tool responses. The output
+    /// is a JSON object containing the formatted `prompt` and the opaque parser
+    /// state required by llama_chat_parse_response_jinja_oaicompat().
+    ///
+    /// `messages_json` must be an OpenAI-compatible messages array. An empty or
+    /// null `tools_json` is treated as an empty tools array.
+    LLAMA_API int32_t llama_chat_apply_template_jinja_oaicompat(
+            const struct llama_model * model,
+                          const char * messages_json,
+                          const char * tools_json,
+                                bool   add_ass,
+                                bool   enable_thinking,
+                              char *   buf,
+                             int32_t   length);
+
+    /// Parse generated text using parser state returned by
+    /// llama_chat_apply_template_jinja_oaicompat(). The output is one
+    /// OpenAI-compatible assistant message encoded as JSON.
+    LLAMA_API int32_t llama_chat_parse_response_jinja_oaicompat(
+                          const char * parser_state_json,
+                          const char * response,
+                                bool   is_partial,
+                              char *   buf,
+                             int32_t   length);
 
     // Get list of built-in chat templates
     LLAMA_API int32_t llama_chat_builtin_templates(const char ** output, size_t len);
