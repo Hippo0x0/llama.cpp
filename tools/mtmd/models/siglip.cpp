@@ -4,7 +4,7 @@ ggml_cgraph * clip_graph_siglip::build() {
     ggml_tensor * inp = build_inp();
 
     ggml_tensor * learned_pos_embd = model.position_embeddings;
-    if (proj_type == PROJECTOR_TYPE_LFM2 || proj_type == PROJECTOR_TYPE_PHI4) {
+    if (proj_type == PROJECTOR_TYPE_LFM2 || proj_type == PROJECTOR_TYPE_PHI4 || proj_type == PROJECTOR_TYPE_POCKETVL) {
         learned_pos_embd = resize_position_embeddings();
     }
 
@@ -82,6 +82,38 @@ ggml_cgraph * clip_graph_siglip::build() {
             model.mm_2_w, model.mm_2_b,
             FFN_GELU,
             -1);
+
+    } else if (proj_type == PROJECTOR_TYPE_POCKETVL) {
+        // Dynamic 2x2 pixel shuffle (pads odd H/W by 1, matching NaFlexPixelShuffleProjector)
+        const int scale_factor = model.hparams.n_merge;
+        cur = build_patch_merge_permute(cur, scale_factor);
+
+        // 2-layer GELU MLP (PyTorch nn.GELU() uses exact erf GELU)
+        cur = build_ffn(cur,
+            model.mm_1_w, model.mm_1_b,
+            nullptr, nullptr,
+            model.mm_2_w, model.mm_2_b,
+            FFN_GELU_ERF,
+            -1);
+
+        // Post-MLP RMSNorm (eps = 1e-6)
+        if (model.mm_soft_emb_norm_w) {
+            cur = ggml_rms_norm(ctx0, cur, 1e-6f);
+            cur = ggml_mul(ctx0, cur, model.mm_soft_emb_norm_w);
+        }
+
+        // Optional 2D row-end image_newline embedding appended after every row
+        if (model.image_newline) {
+            const int p_x             = CLIP_ALIGN(n_patches_x, scale_factor) / scale_factor;
+            const int p_y             = CLIP_ALIGN(n_patches_y, scale_factor) / scale_factor;
+            const int n_embd_text     = cur->ne[0];
+            const int n_tokens_output = (p_x + 1) * p_y;
+
+            ggml_tensor * grid2d = ggml_reshape_3d(ctx0, cur, n_embd_text, p_x, p_y);
+            ggml_tensor * nl     = ggml_repeat_4d(ctx0, model.image_newline, n_embd_text, 1, p_y, 1);
+            grid2d = ggml_concat(ctx0, grid2d, nl, 1);
+            cur    = ggml_cont_2d(ctx0, grid2d, n_embd_text, n_tokens_output);
+        }
 
     } else {
         GGML_ABORT("SigLIP: Unsupported projector type");

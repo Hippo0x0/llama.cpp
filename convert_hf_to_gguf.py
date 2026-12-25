@@ -1573,6 +1573,9 @@ class TextModel(ModelBase):
         if chkhsh == "62f6fb0a6fd5098caeabb19b07a5c1099cafc8b9c40eab6ea89ece4ec02fbc57":
             # ref: https://huggingface.co/sarvamai/sarvam-30b
             res = "sarvam-moe"
+        if chkhsh == "f6c344bffb72447b13210f71a462971e1dd38c67b54346ebda1fd52d2844e91d":
+            # ref: https://huggingface.co/taobao-mnn/MNN-Pocket-0.3B
+            res = "qwen2"
 
         if res is None:
             logger.warning("\n")
